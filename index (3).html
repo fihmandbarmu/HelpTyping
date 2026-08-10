@@ -1,0 +1,984 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interactive Typing Tutor</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Poppins:wght@400;600&display=swap');
+
+        :root {
+            --bg-color: #0f172a;
+            --text-main: #f8fafc;
+            --text-dim: #64748b;
+            --accent-glow: #38bdf8;
+            --accent-glow-dark: #0284c7;
+            --accent-success: #10b981;
+            --accent-error: #ef4444;
+            --key-bg: #1e293b;
+            --key-border: #334155;
+            --key-shadow: #0b1120;
+            --hand-color: #475569;
+            --finger-highlight: #38bdf8;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            font-family: 'Poppins', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            overflow: hidden;
+        }
+
+        /* Overlays */
+        .overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.85);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            backdrop-filter: blur(4px);
+            transition: opacity 0.3s ease;
+        }
+        
+        .overlay.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        #focus-overlay { cursor: pointer; }
+        
+        #focus-overlay h2 {
+            font-size: 2.5rem;
+            color: var(--accent-glow);
+            margin-bottom: 1rem;
+        }
+
+        /* Result Modal Styles */
+        .modal-content {
+            background: var(--key-bg);
+            border: 1px solid var(--accent-glow);
+            padding: 40px;
+            border-radius: 16px;
+            text-align: center;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.8);
+            max-width: 500px;
+        }
+
+        .modal-content h2 {
+            color: var(--accent-glow);
+            margin-bottom: 20px;
+            font-size: 2rem;
+        }
+
+        .modal-content p {
+            font-size: 1.2rem;
+            margin-bottom: 10px;
+            color: var(--text-main);
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        .modal-content .highlight {
+            color: var(--accent-success);
+            font-weight: bold;
+        }
+
+        .modal-btn {
+            margin-top: 25px;
+            background: var(--accent-glow-dark);
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            font-size: 1.2rem;
+            border-radius: 8px;
+            cursor: pointer;
+            font-family: 'Poppins', sans-serif;
+            font-weight: 600;
+            transition: background 0.2s;
+        }
+
+        .modal-btn:hover {
+            background: var(--accent-glow);
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 1.5rem;
+        }
+
+        h1 {
+            font-size: 2.2rem;
+            text-shadow: 0 0 10px rgba(56, 189, 248, 0.5);
+            margin-bottom: 0.5rem;
+        }
+
+        .stats {
+            display: flex;
+            gap: 2rem;
+            justify-content: center;
+            font-size: 1.2rem;
+            font-family: 'JetBrains Mono', monospace;
+            background: rgba(255, 255, 255, 0.05);
+            padding: 10px 20px;
+            border-radius: 12px;
+            border: 1px solid var(--key-border);
+            flex-wrap: wrap;
+        }
+
+        .stats span {
+            color: var(--accent-glow);
+            font-weight: bold;
+        }
+
+        .feedback-message {
+            height: 24px;
+            color: var(--accent-error);
+            font-weight: 600;
+            margin-top: 10px;
+            margin-bottom: 10px;
+            font-size: 1.1rem;
+            opacity: 0;
+            transition: opacity 0.2s;
+        }
+
+        .feedback-message.show {
+            opacity: 1;
+        }
+
+        #text-container {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 2.2rem;
+            letter-spacing: 2px;
+            background: var(--key-bg);
+            padding: 20px 40px;
+            border-radius: 16px;
+            border: 1px solid var(--key-border);
+            margin-bottom: 2rem;
+            max-width: 900px;
+            text-align: center;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+
+        .typed { color: var(--text-dim); }
+
+        .current {
+            color: var(--text-main);
+            background: rgba(56, 189, 248, 0.25);
+            border-radius: 4px;
+            border-bottom: 4px solid var(--accent-glow);
+            padding: 0 2px;
+        }
+
+        .upcoming { color: var(--text-main); }
+
+        .error-text {
+            background: rgba(239, 68, 68, 0.3) !important;
+            border-bottom-color: var(--accent-error) !important;
+            color: #fff !important;
+            animation: shake 0.3s ease-in-out;
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            50% { transform: translateX(5px); }
+            75% { transform: translateX(-5px); }
+        }
+
+        /* Keyboard Layout */
+        .keyboard {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-bottom: 2rem;
+            position: relative;
+            z-index: 10;
+        }
+
+        .row {
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+        }
+
+        .key {
+            background: linear-gradient(180deg, #334155 0%, #1e293b 100%);
+            border: 1px solid var(--key-border);
+            border-radius: 8px;
+            min-width: 55px;
+            height: 55px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 1rem;
+            color: var(--text-main);
+            transition: all 0.1s;
+            position: relative;
+            user-select: none;
+            box-shadow: 0 5px 0 var(--key-shadow), 0 8px 15px rgba(0,0,0,0.4);
+            line-height: 1.1;
+        }
+        
+        .key span:first-child {
+            font-size: 0.75em;
+            color: var(--text-dim);
+        }
+
+        .key.wide-1-5 { min-width: 85px; }
+        .key.wide-2 { min-width: 100px; }
+        .key.wide-2-5 { min-width: 125px; }
+        .key.space { min-width: 380px; }
+
+        .key.target {
+            border-color: var(--accent-glow);
+            box-shadow: 0 5px 0 var(--accent-glow-dark), 0 0 20px rgba(56, 189, 248, 0.4);
+        }
+
+        .key.pressed {
+            transform: translateY(5px);
+            box-shadow: 0 0px 0 var(--key-shadow), 0 2px 5px rgba(0,0,0,0.4);
+            background: var(--accent-glow);
+            color: #fff;
+            border-color: var(--accent-glow);
+        }
+        
+        .key.pressed span { color: #fff; }
+
+        .key.error {
+            background: var(--accent-error);
+            border-color: #f87171;
+            color: #fff;
+            transform: translateY(5px);
+            box-shadow: 0 0px 0 #991b1b;
+        }
+
+        /* Virtual Hands */
+        .hands-wrapper {
+            position: relative;
+            width: 850px;
+            height: 160px;
+            margin-top: -90px;
+            z-index: 5;
+            display: flex;
+            justify-content: space-between;
+            padding: 0 120px;
+            opacity: 0.85;
+            pointer-events: none;
+        }
+
+        .hand {
+            display: flex;
+            align-items: flex-end;
+            gap: 8px;
+            height: 100%;
+            position: relative;
+        }
+
+        .hand.right { flex-direction: row-reverse; }
+
+        .finger {
+            background: linear-gradient(180deg, var(--hand-color) 0%, #334155 100%);
+            border: 2px solid #1e293b;
+            border-bottom: none;
+            border-radius: 25px 25px 0 0;
+            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.5);
+            position: relative;
+        }
+
+        .pinky { width: 32px; height: 75px; }
+        .ring { width: 34px; height: 95px; }
+        .middle { width: 36px; height: 110px; }
+        .index { width: 36px; height: 95px; }
+        .thumb { 
+            width: 40px; 
+            height: 65px; 
+            border-radius: 20px;
+            position: absolute;
+            bottom: -25px;
+        }
+
+        .hand.left .thumb { right: -55px; transform: rotate(50deg); }
+        .hand.right .thumb { left: -55px; transform: rotate(-50deg); }
+
+        .finger.active {
+            background: linear-gradient(180deg, var(--finger-highlight) 0%, var(--accent-glow-dark) 100%);
+            border-color: var(--accent-glow);
+            box-shadow: 0 0 20px var(--finger-highlight), inset 0 0 10px rgba(255,255,255,0.4);
+            transform: translateY(-12px);
+        }
+
+        .hand.left .thumb.active { transform: rotate(50deg) translate(-8px, -8px); }
+        .hand.right .thumb.active { transform: rotate(-50deg) translate(8px, -8px); }
+
+    </style>
+</head>
+<body>
+
+    <div id="focus-overlay" class="overlay">
+        <h2>Click anywhere to start typing</h2>
+        <p>This ensures your browser captures your keyboard input.</p>
+    </div>
+
+    <!-- New Modal for Interval Reports -->
+    <div id="result-modal" class="overlay hidden">
+        <div class="modal-content">
+            <h2 id="modal-title">Phase Complete</h2>
+            <div id="modal-body"></div>
+            <button class="modal-btn" id="modal-btn">Continue Typing</button>
+        </div>
+    </div>
+
+    <header>
+        <h1>Typing Tutor</h1>
+        <div class="stats">
+            <div>Score: <span id="score">0</span></div>
+            <div>Accuracy: <span id="accuracy">100</span>%</div>
+            <div>Time: <span id="time-remaining">60</span>s</div>
+            <div id="target-display" style="display:none;">Target: <span id="target-wpm">0</span> WPM</div>
+        </div>
+        <div id="feedback-message" class="feedback-message">Expected "T", got "t"</div>
+    </header>
+
+    <div id="text-container">
+        <span class="typed" id="text-typed"></span><span class="current" id="text-current"></span><span class="upcoming" id="text-upcoming"></span>
+    </div>
+
+    <div class="keyboard" id="keyboard">
+        <!-- Row 1 -->
+        <div class="row">
+            <div class="key" data-code="Backquote"><span>~</span><span>`</span></div>
+            <div class="key" data-code="Digit1"><span>!</span><span>1</span></div>
+            <div class="key" data-code="Digit2"><span>@</span><span>2</span></div>
+            <div class="key" data-code="Digit3"><span>#</span><span>3</span></div>
+            <div class="key" data-code="Digit4"><span>$</span><span>4</span></div>
+            <div class="key" data-code="Digit5"><span>%</span><span>5</span></div>
+            <div class="key" data-code="Digit6"><span>^</span><span>6</span></div>
+            <div class="key" data-code="Digit7"><span>&</span><span>7</span></div>
+            <div class="key" data-code="Digit8"><span>*</span><span>8</span></div>
+            <div class="key" data-code="Digit9"><span>(</span><span>9</span></div>
+            <div class="key" data-code="Digit0"><span>)</span><span>0</span></div>
+            <div class="key" data-code="Minus"><span>_</span><span>-</span></div>
+            <div class="key" data-code="Equal"><span>+</span><span>=</span></div>
+            <div class="key wide-2" data-code="Backspace">Bcksp</div>
+        </div>
+        <!-- Row 2 -->
+        <div class="row">
+            <div class="key wide-1-5" data-code="Tab">Tab</div>
+            <div class="key" data-code="KeyQ">Q</div>
+            <div class="key" data-code="KeyW">W</div>
+            <div class="key" data-code="KeyE">E</div>
+            <div class="key" data-code="KeyR">R</div>
+            <div class="key" data-code="KeyT">T</div>
+            <div class="key" data-code="KeyY">Y</div>
+            <div class="key" data-code="KeyU">U</div>
+            <div class="key" data-code="KeyI">I</div>
+            <div class="key" data-code="KeyO">O</div>
+            <div class="key" data-code="KeyP">P</div>
+            <div class="key" data-code="BracketLeft"><span>{</span><span>[</span></div>
+            <div class="key" data-code="BracketRight"><span>}</span><span>]</span></div>
+            <div class="key wide-1-5" data-code="Backslash"><span>|</span><span>\</span></div>
+        </div>
+        <!-- Row 3 -->
+        <div class="row">
+            <div class="key wide-2" data-code="CapsLock">Caps</div>
+            <div class="key" data-code="KeyA">A</div>
+            <div class="key" data-code="KeyS">S</div>
+            <div class="key" data-code="KeyD">D</div>
+            <div class="key" data-code="KeyF">F</div>
+            <div class="key" data-code="KeyG">G</div>
+            <div class="key" data-code="KeyH">H</div>
+            <div class="key" data-code="KeyJ">J</div>
+            <div class="key" data-code="KeyK">K</div>
+            <div class="key" data-code="KeyL">L</div>
+            <div class="key" data-code="Semicolon"><span>:</span><span>;</span></div>
+            <div class="key" data-code="Quote"><span>"</span><span>'</span></div>
+            <div class="key wide-2" data-code="Enter">Enter</div>
+        </div>
+        <!-- Row 4 -->
+        <div class="row">
+            <div class="key wide-2-5" data-code="ShiftLeft">Shift</div>
+            <div class="key" data-code="KeyZ">Z</div>
+            <div class="key" data-code="KeyX">X</div>
+            <div class="key" data-code="KeyC">C</div>
+            <div class="key" data-code="KeyV">V</div>
+            <div class="key" data-code="KeyB">B</div>
+            <div class="key" data-code="KeyN">N</div>
+            <div class="key" data-code="KeyM">M</div>
+            <div class="key" data-code="Comma"><span>&lt;</span><span>,</span></div>
+            <div class="key" data-code="Period"><span>&gt;</span><span>.</span></div>
+            <div class="key" data-code="Slash"><span>?</span><span>/</span></div>
+            <div class="key wide-2-5" data-code="ShiftRight">Shift</div>
+        </div>
+        <!-- Row 5 -->
+        <div class="row">
+            <div class="key space" data-code="Space">Space</div>
+        </div>
+    </div>
+
+    <div class="hands-wrapper">
+        <div class="hand left">
+            <div class="finger pinky" id="f-l-pinky"></div>
+            <div class="finger ring" id="f-l-ring"></div>
+            <div class="finger middle" id="f-l-middle"></div>
+            <div class="finger index" id="f-l-index"></div>
+            <div class="finger thumb" id="f-l-thumb"></div>
+        </div>
+        <div class="hand right">
+            <div class="finger pinky" id="f-r-pinky"></div>
+            <div class="finger ring" id="f-r-ring"></div>
+            <div class="finger middle" id="f-r-middle"></div>
+            <div class="finger index" id="f-r-index"></div>
+            <div class="finger thumb" id="f-r-thumb"></div>
+        </div>
+    </div>
+
+    <script>
+        // --- Timing & Adaptive Logic Variables ---
+        let currentPhase = 'initial'; // 'initial' (60s) or 'ongoing' (120s)
+        let timeRemaining = 60;
+        let timerRunning = false;
+        let isPaused = false;
+        let timerInterval = null;
+        let targetSpeed = 0;
+        
+        // Interval tracking
+        let intervalCorrectKeystrokes = 0;
+        let intervalErrors = 0;
+
+        // UI Elements for Timer
+        const timeEl = document.getElementById('time-remaining');
+        const targetDisplay = document.getElementById('target-display');
+        const targetWpmEl = document.getElementById('target-wpm');
+        const resultModal = document.getElementById('result-modal');
+        const modalTitle = document.getElementById('modal-title');
+        const modalBody = document.getElementById('modal-body');
+
+        // Dismiss overlay on click to ensure focus
+        document.getElementById('focus-overlay').addEventListener('click', function() {
+            this.classList.add('hidden');
+        });
+
+        document.getElementById('modal-btn').addEventListener('click', function() {
+            resultModal.classList.add('hidden');
+            isPaused = false;
+            // Next keypress will restart the timer automatically
+        });
+
+       const texts = [
+    // Typing Mechanics & Posture (35 sentences)
+    "The quick brown fox jumps over the lazy dog.",
+    "Practice makes perfect when learning to type.",
+    "Always keep your eyes on the screen.",
+    "Shift your focus to accuracy before speed.",
+    "Rest your fingers lightly on the home row.",
+    "Use your thumbs exclusively for the spacebar.",
+    "Maintain a steady rhythm as you type each word.",
+    "Do not look down at your hands while practicing.",
+    "Good posture prevents fatigue during long typing sessions.",
+    "Keep your wrists elevated and straight, not resting.",
+    "Strike each key with a quick, crisp motion.",
+    "Return your fingers to the home row after reaching.",
+    "Use your pinky finger for the shift and enter keys.",
+    "Sit up straight with your feet flat on the floor.",
+    "Place your index fingers on the F and J keys.",
+    "Feel for the small bumps to find your position.",
+    "Relax your shoulders and breathe evenly as you type.",
+    "Typing involves muscle memory that takes time to build.",
+    "The backspace key should be used sparingly during tests.",
+    "Rhythm is more important than sudden bursts of speed.",
+    "Keep your monitor at eye level to avoid neck strain.",
+    "Take frequent breaks to rest your eyes and hands.",
+    "Stretch your fingers and wrists before starting to type.",
+    "Grip the mouse lightly when navigating away from text.",
+    "Capital letters require coordination between both hands.",
+    "Punctuation marks are just as important as the letters.",
+    "The number row requires an extra reach from the home keys.",
+    "Learn to use keyboard shortcuts to save valuable time.",
+    "A mechanical keyboard offers great tactile feedback.",
+    "Touch typing is an essential skill in the modern world.",
+    "Curve your fingers slightly as if holding a small round apple.",
+    "Press the spacebar with the thumb of your non-dominant hand.",
+    "Typing softly reduces wear and tear on your keyboard.",
+    "Adjust your chair height so your arms are at a comfortable angle.",
+    "Consistent daily practice is the true key to typing success.",
+
+    // Alphabet Drills & Varied Letters (30 sentences)
+    "A quick brown fox jumps over the lazy dog today.",
+    "How vexingly quick daft zebras jump.",
+    "Two driven jocks help fax my big quiz.",
+    "Crazy Fredericka bought many very exquisite opal jewels.",
+    "We promptly judged antique ivory buckles for the next prize.",
+    "Watch Jeopardy, Alex Trebek's fun TV quiz game.",
+    "Woven silk pyjamas exchanged for blue quartz.",
+    "Bouncing kangaroos just love exploring the wild zebra zones.",
+    "Jumping high over fences quickly maximizes your vertical leap.",
+    "Zippers and buttons both securely close up winter jacket fronts.",
+    "Quietly exiting the maze requires keen judgment and patience.",
+    "Xylophones and violins make beautiful jazz music together.",
+    "Five quacking zephyrs jolt my comfortable wax bed.",
+    "The beautiful jay, pig, fox, and zebra are fun animals to draw.",
+    "Sympathizing with others would fix many broad objectives.",
+    "Many big friendly birds quickly zip over the calm fox pen.",
+    "Just keep examining every glowing quartz pebble carefully.",
+    "Heavy wooden boxes perform quick waltzes and lively jigs.",
+    "The quick brave frogs jump exactly over the sleepy lazy dogs.",
+    "A large fawn jumped quickly over white painted zinc boxes.",
+    "Jovial kids playing exactly with quartz blocks amaze friends.",
+    "Sixty colorful zippers were quickly picked from the woven bag.",
+    "Quaint jellyfish zoomed past the expansive ocean breakwater.",
+    "My beautiful xylophone just caught the quiet evening breeze.",
+    "Zealous children joyfully examined the quirky puzzle pieces.",
+    "Vibrant foxes jump quickly across the gentle flowing stream.",
+    "Exquisite sparkling jewels buzzed quietly in the marketplace.",
+    "Pack my box with five dozen fresh and healthy green apples.",
+    "The extra lovely zebra quickly jumped past the flowing river.",
+    "Quickly maximize your jumping skills by practicing very often.",
+
+    // Accuracy & Mindset (35 sentences)
+    "Errors are simply stepping stones on the path to mastery.",
+    "Slow down to speed up when learning complex patterns.",
+    "Focus on the current word, not the one coming next.",
+    "Read slightly ahead of your fingers to maintain flow.",
+    "Do not let a mistake derail your entire paragraph.",
+    "Consistency is built through daily, deliberate practice.",
+    "If you find yourself making errors, simply slow down.",
+    "Speed will naturally follow once accuracy is established.",
+    "Treat every practice session as a step toward perfection.",
+    "Celebrate your progress, no matter how small it seems.",
+    "Challenge yourself with increasingly difficult texts.",
+    "A calm mind produces the most accurate typing results.",
+    "Do not rush the difficult words; type them with intention.",
+    "Review your common mistakes to identify weak fingers.",
+    "Developing good habits early prevents bad habits later.",
+    "Every keystroke is an opportunity to improve your technique.",
+    "Focus on pressing the exact center of each key.",
+    "Let your hands float effortlessly across the keyboard.",
+    "Pay attention to words that consistently trip you up.",
+    "Visualize your fingers gently pressing the correct keys.",
+    "Mistakes are just feedback telling you what to practice.",
+    "Your typing speed will increase as your confidence grows.",
+    "Trust your muscle memory instead of second-guessing.",
+    "Take a deep breath and reset if you become frustrated.",
+    "Consistent practice yields better results than cramming.",
+    "Aim for a smooth, continuous, and beautiful flow of text.",
+    "Avoid tensing your muscles when trying to type faster.",
+    "Your brain processes the words while your fingers do the work.",
+    "Mastering touch typing frees your mind to focus on ideas.",
+    "Patience and persistence are your best tools for learning.",
+    "Try to type complete words rather than spelling them out.",
+    "A positive attitude makes learning to type much more enjoyable.",
+    "Focus on your breathing to stay relaxed during speed tests.",
+    "Quality practice is always better than quantity of practice.",
+    "Remember that everyone types at their own unique pace.",
+
+    // Everyday Practice & Positive Scenes (50 sentences)
+    "The morning dew sparkled on the bright green grass.",
+    "She poured a warm cup of cocoa to start her beautiful day.",
+    "The old clock on the wall happily ticked away the seconds.",
+    "A gentle breeze rustled the leaves in the tall green trees.",
+    "He opened the large book and turned to the very first page.",
+    "The cat curled up on the sunny windowsill to take a nap.",
+    "Walking through the park is a great way to get fresh air.",
+    "The train arrived at the busy station exactly on time.",
+    "Cooking a healthy meal requires lots of fresh vegetables.",
+    "Music has the special power to make people feel very happy.",
+    "The children laughed joyfully as they played in the backyard.",
+    "Writing a friendly letter by hand feels very personal and kind.",
+    "The bright stars shone clearly in the beautiful night sky.",
+    "A good night of sleep is essential for your overall health.",
+    "Reading great books expands your vocabulary and knowledge.",
+    "The gentle waves rolled onto the soft and sandy beach.",
+    "Learning a new language opens up many fun opportunities.",
+    "The sweet aroma of fresh bread filled the busy local bakery.",
+    "He painted a beautiful landscape with bright water colors.",
+    "Technology continues to advance at a very rapid and helpful pace.",
+    "The mountain peak was covered in a thick layer of white snow.",
+    "She planted colorful spring flowers in her sunny front garden.",
+    "A strong foundation is necessary for building a tall house.",
+    "The river flowed gently toward the vast and beautiful ocean.",
+    "Solving fun puzzles helps keep the mind sharp and active.",
+    "The outdoor concert drew a massive crowd from the big city.",
+    "A simple and kind smile can brighten a person's entire day.",
+    "The dog wagged its tail when its owner returned safely home.",
+    "Photography allows us to capture special family moments forever.",
+    "The library was completely silent except for turning pages.",
+    "He tied his running shoes tightly before going for a morning jog.",
+    "The smell of roasted coffee beans is highly comforting to many.",
+    "Autumn leaves crunched softly under my sturdy hiking boots.",
+    "She typed out the final sentence and hit the print button.",
+    "The friendly baker kneaded the dough with practiced hands.",
+    "A sudden rain shower sent everyone running for their umbrellas.",
+    "The vibrant sunset painted the evening sky in shades of orange.",
+    "He organized his tidy desk to prepare for doing his homework.",
+    "The little blue bird built its nest high up in the sturdy oak tree.",
+    "A cup of warm herbal tea can be very relaxing at night.",
+    "We packed sandwiches and sweet apples for the afternoon picnic.",
+    "The bright yellow school bus stopped safely at the street corner.",
+    "They built a massive sandcastle on the sunny beach this morning.",
+    "Freshly squeezed orange juice is absolutely perfect for breakfast.",
+    "The ice cream truck played a cheerful melody down the street.",
+    "We watched the fluffy white clouds float slowly across the sky.",
+    "The farmer harvested ripe red tomatoes from the vibrant garden.",
+    "A family of ducks waddled happily across the green city park.",
+    "The local science museum has many fascinating historical exhibits.",
+    "She finally learned how to ride a bicycle without training wheels.",
+
+    // Professional, Business & Academic Contexts (45 sentences)
+    "Please review the attached document and provide your feedback.",
+    "The team meeting has been smoothly rescheduled for tomorrow afternoon.",
+    "Effective communication is critical for overall team success.",
+    "The quarterly financial report showed significant and positive growth.",
+    "We need to finalize the project timeline by the end of this Friday.",
+    "The department manager praised the entire team for their hard work.",
+    "Excellent and friendly customer service is our absolute highest priority.",
+    "Please let me know if you have any further questions for me today.",
+    "The new software update includes several helpful new features.",
+    "We are currently evaluating multiple excellent vendor proposals.",
+    "The main conference room is booked for the entire morning session.",
+    "Our marketing strategy focuses on positive digital engagement.",
+    "The data indicates a wonderful shift in current consumer behavior.",
+    "Please ensure all business expenses are submitted by the weekend.",
+    "The research paper was published in a prestigious academic journal.",
+    "Scientific theories must be supported by solid factual evidence.",
+    "The university library offers extensive online reading resources.",
+    "Students are expected to complete their classroom assignments on time.",
+    "The science professor delivered an engaging lecture on nature.",
+    "Critical thinking involves analyzing information clearly and objectively.",
+    "The biology experiment yielded interesting and very helpful results.",
+    "A thorough literature review is essential for writing a great thesis.",
+    "The syllabus outlines the course learning objectives very clearly.",
+    "Group projects teach valuable collaboration and teamwork skills.",
+    "The survey gathered helpful responses from many willing participants.",
+    "Statistical analysis helps interpret complex and large information sets.",
+    "The presentation slides should be clean, clear, and very concise.",
+    "Networking is a valuable tool for future professional career advancement.",
+    "The executive board approved the new community improvement budget.",
+    "Our company is fully committed to sustainable and green practices.",
+    "The annual review process highlights positive employee achievements.",
+    "Please update your secure password according to the new safety policy.",
+    "The IT department will perform routine server maintenance tonight.",
+    "The legal team is currently reviewing the basic business contract terms.",
+    "We aim to deliver high-quality products to our many valued clients.",
+    "The training session will cover basic and advanced software navigation.",
+    "Innovation drives our dedicated team's creative competitive advantage.",
+    "The human resources department happily handles all employee benefits.",
+    "A clear agenda helps keep the weekly staff meeting fully on track.",
+    "We deeply appreciate your prompt and helpful response to this matter.",
+    "The talented architect drafted blueprints for the new community center.",
+    "Please submit your vacation request forms well before the deadline.",
+    "The logistics team ensured the important packages were delivered safely.",
+    "Our design department created a fresh and vibrant logo for the brand.",
+    "Effective leaders successfully inspire their teams to achieve great things.",
+
+    // Numbers, Symbols, & Mixed Content (25 sentences)
+    "The total cost for the healthy grocery order is exactly $45.99.",
+    "Please call the busy office at 555-0198 when you get a free chance.",
+    "He scored an impressive 95% on his final mathematics examination.",
+    "The baking recipe calls for 2 cups of flour and 1/2 cup of sugar.",
+    "Their brand new home address is 1234 Elm Street, Apartment 8B.",
+    "The morning school assembly will start promptly at 10:30 AM EST.",
+    "She bought 3 shiny apples, 4 yellow bananas, and 2 large oranges.",
+    "The charity's community donations increased by 15.4% over last year.",
+    "In 1969, humanity took its first remarkable and famous steps on the moon.",
+    "My professional work email address is user.name123@example.com.",
+    "The outdoor temperature dropped to 15 degrees during the cold winter night.",
+    "Please carefully read textbook pages 42 through 87 for tomorrow's class.",
+    "He was joyfully born on October 14, 1992, in a quiet, friendly town.",
+    "The posted speed limit on the rural countryside highway is 65 miles per hour.",
+    "She proudly won 1st place in the regional youth typing speed competition.",
+    "The family vacation flight departs from Gate B12 at exactly 14:45.",
+    "This warm winter jacket is currently on sale for an amazing 25% off.",
+    "The community festival will take place on Friday, November 24th.",
+    "He drank 2 full liters of water after his healthy and long 5-mile jog.",
+    "The new educational learning software requires at least 8GB of RAM.",
+    "We currently need 10 cheerful volunteers for the bake sale on May 3rd.",
+    "The modern office building has exactly 12 floors and 4 spacious elevators.",
+    "She cleverly saved $150.50 by using discount coupons at the supermarket.",
+    "The public library is normally open from 9:00 AM to 8:00 PM on weekdays.",
+    "Please make sure to bring 2 pencils, 1 eraser, and 3 notebooks to school."
+];
+
+        // Foolproof Character to Physical Key Mapping
+        const charToCode = {
+            '`':'Backquote', '~':'Backquote', '1':'Digit1', '!':'Digit1', '2':'Digit2', '@':'Digit2',
+            '3':'Digit3', '#':'Digit3', '4':'Digit4', '$':'Digit4', '5':'Digit5', '%':'Digit5',
+            '6':'Digit6', '^':'Digit6', '7':'Digit7', '&':'Digit7', '8':'Digit8', '*':'Digit8',
+            '9':'Digit9', '(':'Digit9', '0':'Digit0', ')':'Digit0', '-':'Minus', '_':'Minus',
+            '=':'Equal', '+':'Equal',
+            'q':'KeyQ', 'Q':'KeyQ', 'w':'KeyW', 'W':'KeyW', 'e':'KeyE', 'E':'KeyE', 'r':'KeyR', 'R':'KeyR',
+            't':'KeyT', 'T':'KeyT', 'y':'KeyY', 'Y':'KeyY', 'u':'KeyU', 'U':'KeyU', 'i':'KeyI', 'I':'KeyI',
+            'o':'KeyO', 'O':'KeyO', 'p':'KeyP', 'P':'KeyP', '[':'BracketLeft', '{':'BracketLeft',
+            ']':'BracketRight', '}':'BracketRight', '\\':'Backslash', '|':'Backslash',
+            'a':'KeyA', 'A':'KeyA', 's':'KeyS', 'S':'KeyS', 'd':'KeyD', 'D':'KeyD', 'f':'KeyF', 'F':'KeyF',
+            'g':'KeyG', 'G':'KeyG', 'h':'KeyH', 'H':'KeyH', 'j':'KeyJ', 'J':'KeyJ', 'k':'KeyK', 'K':'KeyK',
+            'l':'KeyL', 'L':'KeyL', ';':'Semicolon', ':':'Semicolon', "'":'Quote', '"':'Quote',
+            'z':'KeyZ', 'Z':'KeyZ', 'x':'KeyX', 'X':'KeyX', 'c':'KeyC', 'C':'KeyC', 'v':'KeyV', 'V':'KeyV',
+            'b':'KeyB', 'B':'KeyB', 'n':'KeyN', 'N':'KeyN', 'm':'KeyM', 'M':'KeyM', ',':'Comma', '<':'Comma',
+            '.':'Period', '>':'Period', '/':'Slash', '?':'Slash', ' ':'Space'
+        };
+
+        const codeToFinger = {
+            'Backquote':'l-pinky', 'Digit1':'l-pinky', 'KeyQ':'l-pinky', 'KeyA':'l-pinky', 'KeyZ':'l-pinky',
+            'Digit2':'l-ring', 'KeyW':'l-ring', 'KeyS':'l-ring', 'KeyX':'l-ring',
+            'Digit3':'l-middle', 'KeyE':'l-middle', 'KeyD':'l-middle', 'KeyC':'l-middle',
+            'Digit4':'l-index', 'KeyR':'l-index', 'KeyF':'l-index', 'KeyV':'l-index',
+            'Digit5':'l-index', 'KeyT':'l-index', 'KeyG':'l-index', 'KeyB':'l-index',
+            'Space':'thumb',
+            'Digit6':'r-index', 'KeyY':'r-index', 'KeyH':'r-index', 'KeyN':'r-index',
+            'Digit7':'r-index', 'KeyU':'r-index', 'KeyJ':'r-index', 'KeyM':'r-index',
+            'Digit8':'r-middle', 'KeyI':'r-middle', 'KeyK':'r-middle', 'Comma':'r-middle',
+            'Digit9':'r-ring', 'KeyO':'r-ring', 'KeyL':'r-ring', 'Period':'r-ring',
+            'Digit0':'r-pinky', 'KeyP':'r-pinky', 'Semicolon':'r-pinky', 'Slash':'r-pinky',
+            'Minus':'r-pinky', 'Equal':'r-pinky', 'BracketLeft':'r-pinky', 'BracketRight':'r-pinky',
+            'Backslash':'r-pinky', 'Quote':'r-pinky'
+        };
+
+        let currentText = "";
+        let currentIndex = 0;
+        let score = 0;
+        let totalKeystrokes = 0;
+        let correctKeystrokes = 0;
+
+        const typedEl = document.getElementById('text-typed');
+        const currentEl = document.getElementById('text-current');
+        const upcomingEl = document.getElementById('text-upcoming');
+        const scoreEl = document.getElementById('score');
+        const accuracyEl = document.getElementById('accuracy');
+        const feedbackMsg = document.getElementById('feedback-message');
+
+        function initLevel() {
+            currentText = texts[Math.floor(Math.random() * texts.length)];
+            currentIndex = 0;
+            updateDisplay();
+        }
+
+        function updateDisplay() {
+            typedEl.textContent = currentText.substring(0, currentIndex);
+            currentEl.textContent = currentText.substring(currentIndex, currentIndex + 1);
+            upcomingEl.textContent = currentText.substring(currentIndex + 1);
+            
+            currentEl.classList.remove('error-text');
+            updateKeyboardAndHands();
+        }
+
+        function updateKeyboardAndHands() {
+            document.querySelectorAll('.key').forEach(k => k.classList.remove('target'));
+            document.querySelectorAll('.finger').forEach(f => f.classList.remove('active'));
+
+            if (currentIndex >= currentText.length) return;
+
+            let char = currentText[currentIndex];
+            let targetCode = charToCode[char];
+            
+            if (!targetCode) return;
+
+            let keyEl = document.querySelector(`.key[data-code="${targetCode}"]`);
+            if (keyEl) keyEl.classList.add('target');
+
+            let fingerId = codeToFinger[targetCode];
+            
+            if (fingerId === 'thumb') {
+                document.getElementById('f-l-thumb').classList.add('active');
+                document.getElementById('f-r-thumb').classList.add('active');
+            } else if (fingerId) {
+                document.getElementById(`f-${fingerId}`).classList.add('active');
+                
+                const needsShift = (char !== char.toLowerCase() && char.toUpperCase() === char) || 
+                                   '~!@#$%^&*()_+{}|:"<>?'.includes(char);
+                
+                if (needsShift) {
+                    let isLeftHand = fingerId.startsWith('l-');
+                    let shiftFinger = isLeftHand ? 'r-pinky' : 'l-pinky';
+                    let shiftCode = isLeftHand ? 'ShiftRight' : 'ShiftLeft';
+                    
+                    document.getElementById(`f-${shiftFinger}`).classList.add('active');
+                    let shiftKeyEl = document.querySelector(`.key[data-code="${shiftCode}"]`);
+                    if (shiftKeyEl) shiftKeyEl.classList.add('target');
+                }
+            }
+        }
+
+        function updateStats() {
+            scoreEl.textContent = score;
+            let acc = totalKeystrokes === 0 ? 100 : Math.round((correctKeystrokes / totalKeystrokes) * 100);
+            accuracyEl.textContent = acc;
+        }
+
+        function showFeedback(msg) {
+            feedbackMsg.textContent = msg;
+            feedbackMsg.classList.add('show');
+            setTimeout(() => feedbackMsg.classList.remove('show'), 1500);
+        }
+
+        // --- Timer Functions ---
+        function startTimer() {
+            timerRunning = true;
+            timeEl.textContent = timeRemaining;
+            
+            timerInterval = setInterval(() => {
+                timeRemaining--;
+                timeEl.textContent = timeRemaining;
+
+                if (timeRemaining <= 0) {
+                    clearInterval(timerInterval);
+                    timerRunning = false;
+                    processPhaseCompletion();
+                }
+            }, 1000);
+        }
+
+        function processPhaseCompletion() {
+            isPaused = true;
+            
+            // Standard formula: 5 characters = 1 word. WPM = (Correct Chars / 5) / Time in Minutes
+            let minutesElapsed = currentPhase === 'initial' ? 1 : 2; // 60s vs 120s
+            let currentWPM = Math.round((intervalCorrectKeystrokes / 5) / minutesElapsed);
+            
+            if (currentPhase === 'initial') {
+                // Calculate initial target (+15% of base speed)
+                targetSpeed = Math.max(10, Math.round(currentWPM * 1.15));
+                
+                modalTitle.textContent = "Baseline Test Complete!";
+                modalBody.innerHTML = `
+                    <p>Your base speed: <span class="highlight">${currentWPM} WPM</span></p>
+                    <p>Suggested Target: <span class="highlight">${targetSpeed} WPM</span></p>
+                    <p style="margin-top: 15px; font-size: 0.9rem; color: #64748b;">
+                        Moving to 120-second training intervals to help you hit your target.
+                    </p>
+                `;
+                
+                // Show UI Target
+                targetDisplay.style.display = 'block';
+                targetWpmEl.textContent = targetSpeed;
+
+                // Setup next phase
+                currentPhase = 'ongoing';
+                timeRemaining = 120;
+            } else {
+                // Ongoing phase assessment
+                let previousTarget = targetSpeed;
+                
+                // Adjust adaptive target
+                if (currentWPM >= targetSpeed) {
+                    targetSpeed = Math.round(currentWPM * 1.10); // Increase if they are beating the goal
+                } else if (currentWPM < targetSpeed - 5) {
+                    targetSpeed = Math.max(10, targetSpeed - 2); // Lower slightly if they are struggling
+                }
+
+                modalTitle.textContent = "Interval Complete!";
+                modalBody.innerHTML = `
+                    <p>Speed this round: <span class="highlight">${currentWPM} WPM</span></p>
+                    <p>Correct Keystrokes: <span class="highlight">${intervalCorrectKeystrokes}</span></p>
+                    <p>Errors: <span style="color: #ef4444">${intervalErrors}</span></p>
+                    <hr style="border-color: #334155; margin: 15px 0;">
+                    <p>Previous Target: ${previousTarget} WPM</p>
+                    <p>Adjusted Target: <span class="highlight">${targetSpeed} WPM</span></p>
+                `;
+                
+                targetWpmEl.textContent = targetSpeed;
+                timeRemaining = 120;
+            }
+
+            // Reset interval metrics
+            intervalCorrectKeystrokes = 0;
+            intervalErrors = 0;
+            
+            // Show Modal
+            resultModal.classList.remove('hidden');
+        }
+
+        window.addEventListener('keydown', (e) => {
+            if (e.repeat || isPaused) return; 
+
+            // Start timer on first active keypress if not running and no overlays are open
+            if (!timerRunning && document.getElementById('focus-overlay').classList.contains('hidden')) {
+                startTimer();
+            }
+
+            if (e.code === 'Space' || e.code === 'Quote' || e.code === 'Slash') {
+                e.preventDefault();
+            }
+
+            let pressedKeyEl = document.querySelector(`.key[data-code="${e.code}"]`);
+            if (pressedKeyEl) pressedKeyEl.classList.add('pressed');
+
+            if (['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].includes(e.key)) return;
+
+            if (currentIndex >= currentText.length) {
+                initLevel();
+                return;
+            }
+
+            let targetChar = currentText[currentIndex];
+            totalKeystrokes++;
+
+            if (e.key === targetChar) {
+                // Correct
+                score += 10;
+                correctKeystrokes++;
+                intervalCorrectKeystrokes++; // Tracking for time interval
+                currentIndex++;
+                feedbackMsg.classList.remove('show');
+                
+                if (currentIndex >= currentText.length) {
+                    setTimeout(initLevel, 200); // reduced delay slightly for better flow
+                } else {
+                    updateDisplay();
+                }
+            } else {
+                // Wrong
+                score = Math.max(0, score - 2);
+                intervalErrors++; // Tracking for time interval
+                
+                currentEl.classList.add('error-text');
+                setTimeout(() => currentEl.classList.remove('error-text'), 300);
+                
+                if (pressedKeyEl) {
+                    pressedKeyEl.classList.add('error');
+                    setTimeout(() => pressedKeyEl.classList.remove('error'), 300);
+                }
+
+                let displayTarget = targetChar === ' ' ? 'Space' : targetChar;
+                let displayGot = e.key === ' ' ? 'Space' : e.key;
+
+                if (targetChar.toUpperCase() === targetChar && targetChar.toLowerCase() !== targetChar && e.key === targetChar.toLowerCase()) {
+                     showFeedback(`Hold Shift for uppercase "${displayTarget}"`);
+                } else {
+                     showFeedback(`Expected "${displayTarget}", but pressed "${displayGot}"`);
+                }
+            }
+
+            updateStats();
+        });
+
+        window.addEventListener('keyup', (e) => {
+            let pressedKeyEl = document.querySelector(`.key[data-code="${e.code}"]`);
+            if (pressedKeyEl) {
+                pressedKeyEl.classList.remove('pressed');
+            }
+        });
+
+        // Start
+        initLevel();
+
+    </script>
+</body>
+</html>
